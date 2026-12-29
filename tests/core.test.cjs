@@ -1,0 +1,13 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const html=fs.readFileSync(require('node:path').join(__dirname,'../index.html'),'utf8');
+const ctx=vm.createContext({});
+vm.runInContext(html.match(/<script id="core">([\s\S]*?)<\/script>/)[1],ctx);
+const run=s=>vm.runInContext(s,ctx);
+test('validates room occupancy and property aliases',()=>{assert.equal(run("propertyValid('A',5,4)"),true);assert.equal(run("propertyValid('A',5,6)"),false);assert.equal(run("propertyValid(' ',5,1)"),false);assert.equal(run("propertyValid('A',3.5,1)"),false)});
+test('rejects impossible dates and handles deadline boundaries',()=>{assert.equal(run("validDate('2027-02-29')"),false);assert.equal(run("validDate('2028-02-29')"),true);assert.equal(run("dateStatus('2026-12-28','2026-12-29')"),'Overdue');assert.equal(run("dateStatus('2027-01-28','2026-12-29')"),'Due within 30 days');assert.equal(run("dateStatus('2027-01-29','2026-12-29')"),'Upcoming')});
+test('dashboard counts active records only',()=>{const m=run("metrics({properties:[{rooms:5,occupied:4}],maintenance:[{done:false},{done:true}],compliance:[{date:'2026-12-28',done:false},{date:'2026-12-27',done:true}],support:[{date:'2026-12-29',done:false}]},'2026-12-29')");assert.equal(m.rooms,5);assert.equal(m.occupied,4);assert.equal(m.openMaintenance,1);assert.equal(m.overdue,1);assert.equal(m.supportDue,1)});
+test('CSV escapes quotes and neutralises formula-like values',()=>{assert.equal(run(`csvCell('a"b')`),'"a""b"');assert.equal(run(`csvCell('=1+1')`),'"\'=1+1"');assert.equal(run(`csvRows(emptyState())`),'"Type","Property","Item","Date","Status","Rooms","Occupied"')});
+test('linked records prevent orphaned properties',()=>{assert.equal(run("hasReferences({maintenance:[],compliance:[],support:[{property:'x'}]},'x')"),true);assert.equal(run("hasReferences(emptyState(),'x')"),false)});
